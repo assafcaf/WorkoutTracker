@@ -466,8 +466,9 @@ describe('E21-T5 the session service starts a Session in a deload week', () => {
   })
 
   test('O13 start reads the stored weekStart: a deload day before the week boundary is another week', async () => {
-    // NOW is a Friday; with weeks starting on Saturday (6), Wednesday is the previous week.
-    await setWeekStart(6)
+    // Weeks start on NOW's own local weekday, so two days before NOW is the previous week
+    // in every timezone.
+    await setWeekStart(new Date(NOW).getDay() as Parameters<typeof setWeekStart>[0])
     await setDeloadWeek(NOW - 2 * DAY)
 
     const started = await harness().service.start('p1', 'w1')
