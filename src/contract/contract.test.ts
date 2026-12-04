@@ -280,6 +280,9 @@ describe('O5 protocol re-exports the contract', () => {
       'customExercises',
       'bodyLog',
       'workoutReminders',
+      'progressionLevel',
+      'progressionOverrides',
+      'progressionState',
     ])
     expect(protocol.SYNCED_SETTING_KEYS).toBe(SYNCED_SETTING_KEYS)
   })

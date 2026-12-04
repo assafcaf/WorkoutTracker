@@ -418,3 +418,76 @@ export async function deleteProgram(id: string, now: number = Date.now()): Promi
     now,
   )
 }
+
+/** How eagerly the app suggests a progression: light, medium or hard. */
+export type ProgressionLevel = 'light' | 'medium' | 'hard'
+
+/** The progression bookkeeping: when it began, when each Exercise was last answered, and pending raises. */
+export type ProgressionState = {
+  baseline: number
+  since: Record<string, number>
+  /** The Session id each pending weight raise follows, by Exercise id. */
+  raises: Record<string, string>
+}
+
+/** The `settings` table key the global progression level is kept under. */
+export const PROGRESSION_LEVEL_KEY = 'progressionLevel'
+/** The `settings` table key the per-Exercise progression levels are kept under, in one row. */
+export const PROGRESSION_OVERRIDES_KEY = 'progressionOverrides'
+/** The `settings` table key the progression state is kept under, in one row. */
+export const PROGRESSION_STATE_KEY = 'progressionState'
+
+function isLevel(value: unknown): value is ProgressionLevel {
+  return value === 'light' || value === 'medium' || value === 'hard'
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/** The stored global level; `'medium'` when unset or invalid. */
+export async function getProgressionLevel(): Promise<ProgressionLevel> {
+  const value = (await db.settings.get(PROGRESSION_LEVEL_KEY))?.value
+  return isLevel(value) ? value : 'medium'
+}
+
+/** Stores the global progression level. */
+export async function setProgressionLevel(level: ProgressionLevel, now: number = Date.now()): Promise<void> {
+  await db.settings.put({ key: PROGRESSION_LEVEL_KEY, value: level, updatedAt: now })
+}
+
+/** Every stored per-Exercise level; entries that are not a level are dropped. */
+export async function getProgressionOverrides(): Promise<Record<string, ProgressionLevel>> {
+  const value = (await db.settings.get(PROGRESSION_OVERRIDES_KEY))?.value
+  const overrides: Record<string, ProgressionLevel> = {}
+  if (!isRecord(value)) return overrides
+  for (const [id, level] of Object.entries(value)) {
+    if (isLevel(level)) overrides[id] = level
+  }
+  return overrides
+}
+
+/** Replaces every stored per-Exercise level, in the one row. */
+export async function setProgressionOverrides(
+  overrides: Record<string, ProgressionLevel>,
+  now: number = Date.now(),
+): Promise<void> {
+  await db.settings.put({ key: PROGRESSION_OVERRIDES_KEY, value: overrides, updatedAt: now })
+}
+
+/** The stored progression state, or null when absent or malformed. */
+export async function getProgressionState(): Promise<ProgressionState | null> {
+  const value = (await db.settings.get(PROGRESSION_STATE_KEY))?.value
+  if (!isRecord(value) || typeof value.baseline !== 'number' || !Number.isFinite(value.baseline)) return null
+  if (!isRecord(value.since) || !isRecord(value.raises)) return null
+  const since: Record<string, number> = {}
+  for (const [id, at] of Object.entries(value.since)) if (typeof at === 'number') since[id] = at
+  const raises: Record<string, string> = {}
+  for (const [id, session] of Object.entries(value.raises)) if (typeof session === 'string') raises[id] = session
+  return { baseline: value.baseline, since, raises }
+}
+
+/** Stores the progression state in the one row. */
+export async function setProgressionState(state: ProgressionState, now: number = Date.now()): Promise<void> {
+  await db.settings.put({ key: PROGRESSION_STATE_KEY, value: state, updatedAt: now })
+}

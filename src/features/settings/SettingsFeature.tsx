@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { AppRoute } from '../routes'
 import { useServiceData } from '../useServiceData'
 import { useServices, useSyncControls } from '../ServicesProvider'
-import { Settings } from '../../ui/Settings'
+import { Settings, type ProgressionLevel } from '../../ui/Settings'
 import { BackupBadge, isBackupDue } from '../../ui/BackupBadge'
 import { Sheet } from '../../ui/Sheet'
 import { ImportConfirm } from '../../ui/ImportConfirm'
@@ -12,6 +12,16 @@ import type { NotificationStatus } from '../../ui/NotificationSettings'
 import type { Reminders } from '../../contract'
 import type { PlateInventory } from '../../types'
 import { DataTransfer } from './DataTransfer'
+
+/** The progression surface of the preference service (added by the service task). */
+type ProgressionPreferences = {
+  progression(): Promise<{ level: ProgressionLevel }>
+  setProgressionLevel(level: ProgressionLevel): Promise<void>
+}
+
+function progressionOf(preferences: unknown): ProgressionPreferences {
+  return preferences as ProgressionPreferences
+}
 
 export type SettingsFeatureProps = {
   navigate(to: AppRoute): void
@@ -61,6 +71,16 @@ export function SettingsFeature(props: SettingsFeatureProps): JSX.Element {
   const plateInventoryData = useServiceData((s) => s.preferences.plateInventory(), ['preferences'])
   // The Body group's height (Body's own page no longer edits it).
   const heightData = useServiceData((s) => s.preferences.heightCm().catch(() => null), ['preferences'])
+  const progressionData = useServiceData(
+    (s) => progressionOf(s.preferences).progression(),
+    ['preferences'],
+  )
+  const [chosenLevel, setChosenLevel] = useState<ProgressionLevel | null>(null)
+  // Dropped once the stored choice reads back as the one made.
+  useEffect(() => {
+    if (progressionData.status !== 'ready') return
+    setChosenLevel((chosen) => (chosen === progressionData.data.level ? null : chosen))
+  }, [progressionData])
   const [plateError, setPlateError] = useState<string | null>(null)
   const [pushStatus, setPushStatus] = useState<NotificationStatus | null>(null)
   const [pushFailed, setPushFailed] = useState(false)
@@ -121,6 +141,15 @@ export function SettingsFeature(props: SettingsFeatureProps): JSX.Element {
       // Refused: the stored inventory stays, and shows again.
       setPlateError(error instanceof Error ? error.message : 'the plates could not be saved')
     })
+  }
+
+  function handleProgressionLevelChange(level: ProgressionLevel): void {
+    setChosenLevel(level)
+    progressionOf(services.preferences)
+      .setProgressionLevel(level)
+      .catch(() => {
+        setChosenLevel(null)
+      })
   }
 
   function handleHeightChange(cm: number | null): void {
@@ -230,6 +259,10 @@ export function SettingsFeature(props: SettingsFeatureProps): JSX.Element {
           chosenKeepScreenOn ?? (keepScreenOnData.status === 'ready' ? keepScreenOnData.data : undefined)
         }
         onKeepScreenOnDuringRestChange={handleKeepScreenOnChange}
+        progressionLevel={
+          chosenLevel ?? (progressionData.status === 'ready' ? progressionData.data.level : undefined)
+        }
+        onProgressionLevelChange={handleProgressionLevelChange}
         heightCm={heightData.status === 'ready' ? heightData.data : undefined}
         onHeightCmChange={handleHeightChange}
         notifications={

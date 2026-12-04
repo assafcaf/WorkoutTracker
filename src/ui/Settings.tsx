@@ -4,7 +4,7 @@ import type { SyncView } from '../services/syncView'
 import { formatDay } from '../domain/dates'
 import { AppleHealthSettings } from './AppleHealthSettings'
 import { PlateInventoryEditor } from './PlateInventoryEditor'
-import { Select, Switch } from './controls'
+import { Segmented, Select, Switch } from './controls'
 import { Icon } from './icons'
 import { NotificationSettings, type NotificationSettingsProps } from './NotificationSettings'
 import { SettingsPage } from './SettingsPage'
@@ -62,7 +62,19 @@ export type SettingsProps = {
    * Body group renders with its "Height (cm)" field (Body's own page no longer edits it).
    */
   onHeightCmChange?(cm: number | null): void
+  /** The global progression level (how often a weight rise is suggested); omitted reads as Medium. */
+  progressionLevel?: ProgressionLevel
+  /** Called with the chosen level when the Progression group changes; omitted, the group does not render. */
+  onProgressionLevelChange?(level: ProgressionLevel): void
 }
+
+export type ProgressionLevel = 'light' | 'medium' | 'hard'
+
+const PROGRESSION_LEVELS: { level: ProgressionLevel; name: string; workouts: number }[] = [
+  { level: 'light', name: 'Light', workouts: 8 },
+  { level: 'medium', name: 'Medium', workouts: 4 },
+  { level: 'hard', name: 'Hard', workouts: 2 },
+]
 
 const HEIGHT_MIN = 100
 const HEIGHT_MAX = 250
@@ -172,6 +184,8 @@ export function Settings(props: SettingsProps): JSX.Element {
     notifications,
     heightCm,
     onHeightCmChange,
+    progressionLevel = 'medium',
+    onProgressionLevelChange,
   } = props
   const [platesOpen, setPlatesOpen] = useState(false)
 
@@ -268,6 +282,23 @@ export function Settings(props: SettingsProps): JSX.Element {
             />
           </div>
         </SettingsPage>
+      ) : null}
+      {onProgressionLevelChange ? (
+        <section className="settings-group" aria-label="Progression group">
+          <h2 className="settings-legend">Progression</h2>
+          <div className="settings-card">
+            <Segmented
+              name="progression-level"
+              label="Progression"
+              value={progressionLevel}
+              options={PROGRESSION_LEVELS.map(({ level, name, workouts }) => ({
+                value: level,
+                label: `${name} · every ${workouts} workouts of an exercise`,
+              }))}
+              onChange={onProgressionLevelChange}
+            />
+          </div>
+        </section>
       ) : null}
       {onHeightCmChange && heightCm !== undefined ? (
         <section className="settings-group" aria-label="Body">

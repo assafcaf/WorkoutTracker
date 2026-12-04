@@ -1,7 +1,6 @@
-import type { Exercise, LibraryExercise, Muscle, Program, Session, SetEntry, Workout } from '../types'
+import type { Exercise, LibraryExercise, Muscle, Program, Session, Workout } from '../types'
 import { muscleSets, type Resolve } from './muscles'
 import { prescribedWeekly, TRACKED_MUSCLES } from './programVolume'
-import { progression } from './progression'
 import { seriesFor } from './series'
 import { workingSets } from './setKind'
 import { sessionVolume } from './volume'
@@ -180,41 +179,6 @@ export function liftTrends(
     })
   }
   return trends
-}
-
-/** The working Sets of `exerciseId` in the newest Session holding one, or none. */
-function lastEntriesOf(sessions: Session[], exerciseId: string): SetEntry[] {
-  const newestFirst = [...sessions].sort((a, b) => b.startedAt - a.startedAt)
-  for (const session of newestFirst) {
-    if (session.deload) continue
-    const entries = workingSets(session.entries).filter((entry) => entry.exerciseId === exerciseId)
-    if (entries.length > 0) return entries
-  }
-  return []
-}
-
-/**
- * The first loaded lift of `program` (in `liftTrends`' order) whose last Session filled its rep
- * range, with the weight `progression` suggests next; null when none did.
- */
-export function progressionHint(
-  sessions: Session[],
-  program: Program,
-  resolve: Resolve,
-): { exerciseId: string; name: string; nextWeightKg: number } | null {
-  const plans = new Map(
-    program.workouts.flatMap((workout) => workout.exercises.map((plan) => [plan.exerciseId, plan] as const)),
-  )
-  for (const id of interleavedExerciseIds(program)) {
-    const exercise = resolve(id)
-    const plan = plans.get(id)
-    if (!exercise || !plan || exercise.bodyweight) continue
-    const suggestion = progression(exercise, plan, lastEntriesOf(sessions, id)).suggestion
-    if (suggestion?.kind === 'add-weight' && suggestion.nextWeightKg !== undefined) {
-      return { exerciseId: id, name: exercise.name, nextWeightKg: suggestion.nextWeightKg }
-    }
-  }
-  return null
 }
 
 /**

@@ -4,7 +4,6 @@ import {
   dueWorkout,
   liftTrends,
   muscleWeek,
-  progressionHint,
   startOfWeek,
   timeAgo,
   weekVsLast,
@@ -168,28 +167,6 @@ describe('liftTrends', () => {
 
   test('is empty with no Sessions', () => {
     expect(liftTrends([], PROGRAM, resolve, NOW)).toEqual([])
-  })
-})
-
-describe('progressionHint', () => {
-  test('names the first lift whose last Session hit the top of the range, with its next weight', () => {
-    const sessions = [
-      session('s1', 'a', at(9, 9), [
-        set('squat', 60, 10, at(9, 9)),
-        set('squat', 60, 10, at(9, 9), 1),
-        set('bench', 40, 8, at(9, 9)),
-      ]),
-    ]
-    expect(progressionHint(sessions, PROGRAM, resolve)).toEqual({
-      exerciseId: 'squat',
-      name: 'Squat',
-      nextWeightKg: 62.5,
-    })
-  })
-
-  test('is null when no lift filled its range', () => {
-    const sessions = [session('s1', 'a', at(9, 9), [set('squat', 60, 9, at(9, 9))])]
-    expect(progressionHint(sessions, PROGRAM, resolve)).toBeNull()
   })
 })
 

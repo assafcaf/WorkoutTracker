@@ -75,6 +75,7 @@ describe('O5 createServices returns exactly the service API', () => {
 
   test('O5 the preferences service has exactly the PreferenceService operations', () => {
     expect(ownKeys(services().preferences)).toEqual([
+      'answerProgression',
       'bodyLog',
       'bodyweightOverrides',
       'deloadWeek',
@@ -84,6 +85,7 @@ describe('O5 createServices returns exactly the service API', () => {
       'keepScreenOnDuringRest',
       'lastExportedAt',
       'plateInventory',
+      'progression',
       'removeBodyEntry',
       'saveBodyEntry',
       'setBodyweight',
@@ -93,6 +95,8 @@ describe('O5 createServices returns exactly the service API', () => {
       'setHeightCm',
       'setKeepScreenOnDuringRest',
       'setPlateInventory',
+      'setProgressionLevel',
+      'setProgressionOverride',
       'setTrackEffort',
       'setVolumeBaseline',
       'setWeekStart',

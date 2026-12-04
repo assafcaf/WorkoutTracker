@@ -31,6 +31,7 @@ test('O5 createPreferenceService exposes exactly the preference operations', () 
 
   expect(Object.keys(service).sort()).toEqual(
     [
+      'answerProgression',
       'bodyLog',
       'bodyweightOverrides',
       'deloadWeek',
@@ -40,6 +41,7 @@ test('O5 createPreferenceService exposes exactly the preference operations', () 
       'keepScreenOnDuringRest',
       'lastExportedAt',
       'plateInventory',
+      'progression',
       'removeBodyEntry',
       'saveBodyEntry',
       'setBodyweight',
@@ -49,6 +51,8 @@ test('O5 createPreferenceService exposes exactly the preference operations', () 
       'setHeightCm',
       'setKeepScreenOnDuringRest',
       'setPlateInventory',
+      'setProgressionLevel',
+      'setProgressionOverride',
       'setTrackEffort',
       'setVolumeBaseline',
       'setWeekStart',
@@ -677,4 +681,144 @@ test('E22-T2 O6 removeBodyEntry writes the log without that day and notifies pre
     updatedAt: 1_700_000_000_000,
   })
   expect(listener).toHaveBeenCalledTimes(1)
+})
+
+// --- User-chosen progression: the global level, the overrides and the count state ---
+
+const T0 = 1_700_000_000_000
+
+function progressionHarness() {
+  const clock = { now: T0 }
+  const bus = createChangeBus()
+  const listener = vi.fn()
+  bus.subscribe('preferences', listener)
+  const service = createPreferenceService(deps({ now: () => clock.now, bus }))
+  return { service, clock, listener }
+}
+
+test('B1 a user who never chose a level reads Medium, with no overrides', async () => {
+  const progression = await createPreferenceService(deps()).progression()
+
+  expect(progression.level).toBe('medium')
+  expect(progression.overrides).toEqual({})
+})
+
+test('B1 setProgressionLevel stores the global level, read back by a fresh service', async () => {
+  await createPreferenceService(deps()).setProgressionLevel('hard')
+
+  expect((await createPreferenceService(deps()).progression()).level).toBe('hard')
+})
+
+test('B1 a stored level that is not a level reads as Medium', async () => {
+  await db.settings.put({ key: 'progressionLevel', value: 'extreme', updatedAt: 1 })
+
+  expect((await createPreferenceService(deps()).progression()).level).toBe('medium')
+})
+
+test('B2 setProgressionOverride stores one level per exercise; Use global removes it', async () => {
+  const service = createPreferenceService(deps())
+  await service.setProgressionOverride('squat', 'hard')
+  await service.setProgressionOverride('bench-press', 'light')
+  expect((await service.progression()).overrides).toEqual({ squat: 'hard', 'bench-press': 'light' })
+
+  await service.setProgressionOverride('bench-press', 'global')
+
+  expect((await service.progression()).overrides).toEqual({ squat: 'hard' })
+})
+
+test('B2 stored override entries that are not levels are dropped', async () => {
+  await db.settings.put({ key: 'progressionOverrides', value: { squat: 'hard', row: 'brutal', curl: 3 }, updatedAt: 1 })
+
+  expect((await createPreferenceService(deps()).progression()).overrides).toEqual({ squat: 'hard' })
+})
+
+test('B13 the first read starts counting now, and later reads keep that start', async () => {
+  const { service, clock } = progressionHarness()
+
+  expect((await service.progression()).state).toEqual({ baseline: T0, since: {}, raises: {} })
+  clock.now = T0 + 99_000
+  expect((await service.progression()).state.baseline).toBe(T0)
+})
+
+test('B13 a malformed stored count state is replaced by one starting now', async () => {
+  await db.settings.put({ key: 'progressionState', value: { baseline: 'x' }, updatedAt: 1 })
+
+  expect((await createPreferenceService(deps()).progression()).state).toEqual({ baseline: 1_700_000_000_000, since: {}, raises: {} })
+})
+
+test('B4 B7 dismissing restarts the exercise count at now and raises nothing', async () => {
+  const { service, clock } = progressionHarness()
+  await service.progression()
+  clock.now = T0 + 5_000
+
+  await service.answerProgression('bench-press', 'dismiss', 's1')
+
+  expect((await service.progression()).state).toEqual({ baseline: T0, since: { 'bench-press': T0 + 5_000 }, raises: {} })
+})
+
+test('B5 "more weight" restarts the count and records the Session the raise follows', async () => {
+  const { service, clock } = progressionHarness()
+  clock.now = T0 + 1
+
+  await service.answerProgression('bench-press', 'weight', 'sess-9')
+
+  const { state } = await service.progression()
+  expect(state.since).toEqual({ 'bench-press': T0 + 1 })
+  expect(state.raises).toEqual({ 'bench-press': 'sess-9' })
+})
+
+test('B6 B7 "more reps" or dismiss after "more weight" leaves no raise pending', async () => {
+  const service = createPreferenceService(deps())
+  await service.answerProgression('bench-press', 'weight', 'a')
+  await service.answerProgression('bench-press', 'reps', 'b')
+  expect((await service.progression()).state.raises).toEqual({})
+
+  await service.answerProgression('bench-press', 'weight', 'c')
+  await service.answerProgression('bench-press', 'dismiss', 'd')
+  expect((await service.progression()).state.raises).toEqual({})
+})
+
+test('B10 answering Bench leaves Squat as it was', async () => {
+  const { service, clock } = progressionHarness()
+  await service.answerProgression('squat', 'weight', 'sq')
+  clock.now = T0 + 7
+
+  await service.answerProgression('bench-press', 'dismiss', 'bp')
+
+  const { state } = await service.progression()
+  expect(state.raises).toEqual({ squat: 'sq' })
+  expect(state.since).toEqual({ squat: T0, 'bench-press': T0 + 7 })
+})
+
+test('B11 changing the global level or an override keeps every count', async () => {
+  const service = createPreferenceService(deps())
+  await service.answerProgression('bench-press', 'weight', 's1')
+  const before = (await service.progression()).state
+
+  await service.setProgressionLevel('light')
+  await service.setProgressionOverride('bench-press', 'hard')
+  await service.setProgressionOverride('bench-press', 'global')
+
+  expect((await service.progression()).state).toEqual(before)
+})
+
+test('B1 B2 every progression write notifies one preferences subscriber once; the first read does not', async () => {
+  const { service, listener } = progressionHarness()
+  await service.progression()
+  expect(listener).not.toHaveBeenCalled()
+
+  await service.setProgressionLevel('light')
+  expect(listener).toHaveBeenCalledTimes(1)
+  await service.setProgressionOverride('squat', 'hard')
+  expect(listener).toHaveBeenCalledTimes(2)
+  await service.answerProgression('squat', 'dismiss', 's')
+  expect(listener).toHaveBeenCalledTimes(3)
+})
+
+test('B1 B2 the level, the overrides and the count state are synced settings on the preferences topic', () => {
+  for (const key of ['progressionLevel', 'progressionOverrides', 'progressionState'] as const) {
+    expect(syncedSettingKeys()).toContain(key)
+    expect(topicOfSetting(key)).toBe('preferences')
+    expect([...SYNCED_SETTING_KEYS] as string[]).toContain(key)
+  }
 })

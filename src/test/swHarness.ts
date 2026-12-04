@@ -266,9 +266,10 @@ class HarnessFetchEvent extends HarnessEvent {
 function requestWithMode(url: string, mode: RequestMode): Request {
   const real = new Request(url)
   return new Proxy(real, {
-    get(target, property, receiver) {
+    get(target, property) {
       if (property === 'mode') return mode
-      const value = Reflect.get(target, property, receiver) as unknown
+      // Read through the real Request: its getters use private fields a Proxy receiver lacks.
+      const value = Reflect.get(target, property, target) as unknown
       return typeof value === 'function' ? (value as () => unknown).bind(target) : value
     },
   })

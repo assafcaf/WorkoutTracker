@@ -651,3 +651,29 @@ test('V1-30 after an export the Last backup line names its day', async () => {
     expect(within(data).getByText(/^Last backup: (?!never)/)).toBeInTheDocument()
   }, SETTLE)
 })
+
+// --- B1: the global progression level, over the real preference service ---
+
+test('B1 a user who never changed it opens Settings with Medium selected', async () => {
+  renderFeature(buildServices(fakeSync()))
+
+  await waitFor(() => expect(screen.getByRole('radio', { name: /medium/i })).toBeChecked(), SETTLE)
+})
+
+test('B1 choosing Hard stores it: it stays selected and a fresh Settings opens on it', async () => {
+  const services = buildServices(fakeSync())
+  const { unmount } = render(
+    <ServicesProvider services={services}>
+      <SettingsFeature navigate={vi.fn()} onInSession={vi.fn()} />
+    </ServicesProvider>,
+  )
+  await waitFor(() => expect(screen.getByRole('radio', { name: /medium/i })).toBeChecked(), SETTLE)
+
+  await userEvent.click(screen.getByRole('radio', { name: /hard/i }))
+
+  await waitFor(() => expect(screen.getByRole('radio', { name: /hard/i })).toBeChecked(), SETTLE)
+  await waitFor(async () => expect((await services.preferences.progression()).level).toBe('hard'), SETTLE)
+  unmount()
+  renderFeature(buildServices(fakeSync()))
+  await waitFor(() => expect(screen.getByRole('radio', { name: /hard/i })).toBeChecked(), SETTLE)
+})

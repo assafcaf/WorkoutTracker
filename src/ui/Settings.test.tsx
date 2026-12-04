@@ -536,3 +536,36 @@ test('E20-T5 O15 the update line is gone when the status is ok', () => {
 
   expect(screen.queryByText('Update the app to keep syncing.')).toBeNull()
 })
+
+// --- B1: the global progression level ---
+
+test('B1 the Progression group offers Light, Medium and Hard, saying how often each prompts', () => {
+  render(<Settings progressionLevel="medium" onProgressionLevelChange={() => {}} />)
+
+  const group = screen.getByRole('radiogroup', { name: 'Progression' })
+  expect(within(group).getByRole('radio', { name: /light/i })).toBeInTheDocument()
+  expect(within(group).getByRole('radio', { name: /medium/i })).toBeInTheDocument()
+  expect(within(group).getByRole('radio', { name: /hard/i })).toBeInTheDocument()
+  expect(screen.getByText(/every 8 workouts of an exercise/i)).toBeInTheDocument()
+  expect(screen.getByText(/every 4 workouts of an exercise/i)).toBeInTheDocument()
+  expect(screen.getByText(/every 2 workouts of an exercise/i)).toBeInTheDocument()
+})
+
+test('B1 the given level is the one selected, Medium when none is given', () => {
+  const { unmount } = render(<Settings progressionLevel="hard" onProgressionLevelChange={() => {}} />)
+  expect(screen.getByRole('radio', { name: /hard/i })).toBeChecked()
+  expect(screen.getByRole('radio', { name: /medium/i })).not.toBeChecked()
+  unmount()
+
+  render(<Settings onProgressionLevelChange={() => {}} />)
+  expect(screen.getByRole('radio', { name: /medium/i })).toBeChecked()
+})
+
+test('B1 choosing Light reports light', async () => {
+  const onProgressionLevelChange = vi.fn()
+  render(<Settings progressionLevel="medium" onProgressionLevelChange={onProgressionLevelChange} />)
+
+  await userEvent.click(screen.getByRole('radio', { name: /light/i }))
+
+  expect(onProgressionLevelChange).toHaveBeenCalledWith('light')
+})

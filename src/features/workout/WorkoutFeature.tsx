@@ -47,7 +47,8 @@ import { AlternativesOverlay } from '../overlays/AlternativesOverlay'
 import { ExercisePicker } from '../../ui/ExercisePicker'
 import { DashboardScreen } from '../dashboard/DashboardScreen'
 import { liftPlan } from '../dashboard/trainCard'
-import { appliedStep } from '../../domain/stats/status'
+import { dueExerciseIds, raiseRepRange, raiseStepFor } from '../../domain/progressionPrompt'
+import type { ProgressionAnswer, ProgressionSettings } from '../../domain/progressionPrompt'
 import { DetailOverlay } from '../overlays/DetailOverlay'
 import type { AppRoute } from '../routes'
 import { useServices, useSyncControls } from '../ServicesProvider'
@@ -338,6 +339,11 @@ export function WorkoutFeature({
     (s) => orElse<BodyLog>(s.preferences.bodyLog(), []),
     ['preferences'],
   )
+  const progressionData = useServiceData(
+    (s) => orElse<ProgressionSettings | null>(s.preferences.progression(), null),
+    ['preferences'],
+  )
+  const progressionSettings = progressionData.status === 'ready' ? progressionData.data : null
   const bodyLog = bodyLogData.status === 'ready' ? bodyLogData.data : []
   const sessionsData = useServiceData(
     (s) => orElse<Session[]>(s.sessions.list(), []),
@@ -358,6 +364,8 @@ export function WorkoutFeature({
   const [historyFor, setHistoryFor] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const [summarySession, setSummarySession] = useState<Session | null>(null)
+  /** The Exercises the finish summary asks "more reps or more weight?" about. */
+  const [progressionPrompts, setProgressionPrompts] = useState<{ exerciseId: string; name: string }[]>([])
   const [lastSwaps, setLastSwaps] = useState<Record<string, string>>({})
   const [lastEntries, setLastEntries] = useState<Map<string, SetEntry[]>>(new Map())
   // V6 (V5-01): the Session just discarded, as it was on screen, while "Workout discarded · Undo"
@@ -760,7 +768,10 @@ export function WorkoutFeature({
 
   /** V7R-01: the step up `exerciseId`'s Presets hold this Session (Ready, as Home and Train say). */
   function stepUpFor(exerciseId: string): number {
-    return appliedStep(liftPlanFor(exerciseId)?.advice)
+    const exercise = resolveListExercise(exerciseId)
+    return exercise !== undefined && progressionSettings !== null
+      ? raiseStepFor(exercise, sessions, progressionSettings)
+      : 0
   }
 
   /** The Set the All view's Log button logs: the current Exercise's next one, at its Preset. */
@@ -846,6 +857,43 @@ export function WorkoutFeature({
       })
   }
 
+  /** Asks which of the finished Session's Exercises are due "more reps or more weight?". */
+  async function askProgression(finished: Session): Promise<void> {
+    try {
+      const settings = await services.preferences.progression()
+      const ids = [...new Set(finished.entries.map((entry) => entry.exerciseId))]
+      const all = [...sessions.filter((other) => other.id !== finished.id), finished]
+      const due = dueExerciseIds(all, ids, settings)
+      setProgressionPrompts(
+        due.map((exerciseId) => ({ exerciseId, name: resolveListExercise(exerciseId)?.name ?? exerciseId })),
+      )
+    } catch {
+      setProgressionPrompts([])
+    }
+  }
+
+  /** Records the answer; "More reps" also raises the Program's rep range for that Exercise. */
+  async function answerProgression(
+    finished: Session,
+    exerciseId: string,
+    answer: ProgressionAnswer,
+  ): Promise<void> {
+    try {
+      await services.preferences.answerProgression(exerciseId, answer, finished.id)
+      if (answer !== 'reps') return
+      const { programs: current, userPrograms } = await services.programs.load()
+      const program = current.find((candidate) => candidate.id === finished.programId)
+      if (program === undefined) return
+      const stored = userPrograms.find((candidate) => candidate.id === program.id)
+      await services.programs.save({
+        ...raiseRepRange(program, exerciseId),
+        createdAt: stored?.createdAt ?? Date.now(),
+      })
+    } catch {
+      // The prompt is already gone; a failed save leaves the plan as it was.
+    }
+  }
+
   /** Finishes the session in progress, then returns to the picker under its summary (M16). */
   function handleFinish(): void {
     if (!session) return
@@ -856,6 +904,7 @@ export function WorkoutFeature({
         setOpenSet(null)
         setView('picker')
         setSummarySession(finished)
+        void askProgression(finished)
         // Not awaited: finishing never waits on the sync it starts.
         void syncNow()
       })
@@ -1475,7 +1524,12 @@ export function WorkoutFeature({
               createdAt: stored?.createdAt ?? Date.now(),
             })
           }}
-          onClose={() => setSummarySession(null)}
+          progressionPrompts={progressionPrompts}
+          onProgressionAnswer={(exerciseId, answer) => void answerProgression(summarySession, exerciseId, answer)}
+          onClose={() => {
+            setSummarySession(null)
+            setProgressionPrompts([])
+          }}
           onBrowse={(muscles) => {
             setSummarySession(null)
             navigate({ tab: 'exercises', muscles })
