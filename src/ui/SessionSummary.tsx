@@ -83,6 +83,10 @@ export type SessionSummaryProps = {
    * the "Add progress photos" action on Finish, the day's thumbnails on a past workout).
    */
   photos?: ReactNode
+  /** The Exercises due "more reps or more weight?": one prompt each, on the finish summary. */
+  progressionPrompts?: { exerciseId: string; name: string }[]
+  /** An answer to one prompt; the prompt then leaves the summary. */
+  onProgressionAnswer?(exerciseId: string, answer: 'reps' | 'weight' | 'dismiss'): void
 }
 
 /**
@@ -166,6 +170,8 @@ export function SessionSummary({
   onSaveChanges,
   bodyLog = [],
   photos = null,
+  progressionPrompts = [],
+  onProgressionAnswer,
   weekStartsOn = 1,
   openUrl = (url: string): void => {
     window.location.href = url
@@ -173,6 +179,8 @@ export function SessionSummary({
 }: SessionSummaryProps): JSX.Element {
   const [offerOpen, setOfferOpen] = useState(true)
   const [shareOpen, setShareOpen] = useState(false)
+  const [answered, setAnswered] = useState<string[]>([])
+  const openPrompts = progressionPrompts.filter((prompt) => !answered.includes(prompt.exerciseId))
   const [healthReady] = useState(readHealthReady)
   const changes = workout && onSaveChanges ? sessionChanges(session, workout) : []
   // Opened from Sessions (it has Edit or Delete) it is a past workout: no "Next" line.
@@ -469,6 +477,31 @@ export function SessionSummary({
       </p>
 
       {photos}
+
+      {openPrompts.map((prompt) => (
+        <div key={prompt.exerciseId} className="session-summary-progression card">
+          <p>{`${prompt.name}: more reps or more weight?`}</p>
+          {(
+            [
+              ['reps', 'More reps'],
+              ['weight', 'More weight'],
+              ['dismiss', 'Dismiss'],
+            ] as const
+          ).map(([answer, label]) => (
+            <button
+              key={answer}
+              type="button"
+              className={answer === 'dismiss' ? 'btn-quiet' : 'btn-secondary'}
+              onClick={() => {
+                setAnswered((done) => [...done, prompt.exerciseId])
+                onProgressionAnswer?.(prompt.exerciseId, answer)
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      ))}
 
       {offerOpen && changes.length > 0 ? (
         <section className="session-summary-save card" aria-label="Save changes to program">
