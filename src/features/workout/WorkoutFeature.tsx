@@ -47,7 +47,6 @@ import { AlternativesOverlay } from '../overlays/AlternativesOverlay'
 import { ExercisePicker } from '../../ui/ExercisePicker'
 import { DashboardScreen } from '../dashboard/DashboardScreen'
 import { liftPlan } from '../dashboard/trainCard'
-import { appliedStep } from '../../domain/stats/status'
 import { dueExerciseIds, raiseRepRange, raiseStepFor } from '../../domain/progressionPrompt'
 import type { ProgressionAnswer, ProgressionSettings } from '../../domain/progressionPrompt'
 import { DetailOverlay } from '../overlays/DetailOverlay'
@@ -770,11 +769,9 @@ export function WorkoutFeature({
   /** V7R-01: the step up `exerciseId`'s Presets hold this Session (Ready, as Home and Train say). */
   function stepUpFor(exerciseId: string): number {
     const exercise = resolveListExercise(exerciseId)
-    const raise =
-      exercise !== undefined && progressionSettings !== null
-        ? raiseStepFor(exercise, sessions, progressionSettings)
-        : 0
-    return appliedStep(liftPlanFor(exerciseId)?.advice) + raise
+    return exercise !== undefined && progressionSettings !== null
+      ? raiseStepFor(exercise, sessions, progressionSettings)
+      : 0
   }
 
   /** The Set the All view's Log button logs: the current Exercise's next one, at its Preset. */

@@ -181,6 +181,10 @@ export function SessionSummary({
   const [shareOpen, setShareOpen] = useState(false)
   const [answered, setAnswered] = useState<string[]>([])
   const openPrompts = progressionPrompts.filter((prompt) => !answered.includes(prompt.exerciseId))
+  const answerPrompt = (exerciseId: string, answer: 'reps' | 'weight' | 'dismiss') => {
+    setAnswered((done) => [...done, exerciseId])
+    onProgressionAnswer?.(exerciseId, answer)
+  }
   const [healthReady] = useState(readHealthReady)
   const changes = workout && onSaveChanges ? sessionChanges(session, workout) : []
   // Opened from Sessions (it has Edit or Delete) it is a past workout: no "Next" line.
@@ -481,25 +485,15 @@ export function SessionSummary({
       {openPrompts.map((prompt) => (
         <div key={prompt.exerciseId} className="session-summary-progression card">
           <p>{`${prompt.name}: more reps or more weight?`}</p>
-          {(
-            [
-              ['reps', 'More reps'],
-              ['weight', 'More weight'],
-              ['dismiss', 'Dismiss'],
-            ] as const
-          ).map(([answer, label]) => (
-            <button
-              key={answer}
-              type="button"
-              className={answer === 'dismiss' ? 'btn-quiet' : 'btn-secondary'}
-              onClick={() => {
-                setAnswered((done) => [...done, prompt.exerciseId])
-                onProgressionAnswer?.(prompt.exerciseId, answer)
-              }}
-            >
-              {label}
-            </button>
-          ))}
+          <button type="button" className="btn-secondary" onClick={() => answerPrompt(prompt.exerciseId, 'reps')}>
+            More reps
+          </button>
+          <button type="button" className="btn-secondary" onClick={() => answerPrompt(prompt.exerciseId, 'weight')}>
+            More weight
+          </button>
+          <button type="button" className="btn-quiet" onClick={() => answerPrompt(prompt.exerciseId, 'dismiss')}>
+            Dismiss
+          </button>
         </div>
       ))}
 
