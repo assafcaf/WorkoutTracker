@@ -4,7 +4,7 @@ import type { SyncView } from '../services/syncView'
 import { formatDay } from '../domain/dates'
 import { AppleHealthSettings } from './AppleHealthSettings'
 import { PlateInventoryEditor } from './PlateInventoryEditor'
-import { Select, Switch } from './controls'
+import { Segmented, Select, Switch } from './controls'
 import { Icon } from './icons'
 import { NotificationSettings, type NotificationSettingsProps } from './NotificationSettings'
 import { SettingsPage } from './SettingsPage'
@@ -286,19 +286,17 @@ export function Settings(props: SettingsProps): JSX.Element {
       {onProgressionLevelChange ? (
         <section className="settings-group" aria-label="Progression group">
           <h2 className="settings-legend">Progression</h2>
-          <div className="settings-card" role="radiogroup" aria-label="Progression">
-            {PROGRESSION_LEVELS.map(({ level, name, workouts }) => (
-              <label key={level} className="settings-action">
-                <input
-                  type="radio"
-                  name="progression-level"
-                  checked={progressionLevel === level}
-                  onChange={() => onProgressionLevelChange(level)}
-                />
-                <span className="settings-action-label">{name}</span>
-                <span className="settings-action-value">{`every ${workouts} workouts of an exercise`}</span>
-              </label>
-            ))}
+          <div className="settings-card">
+            <Segmented
+              name="progression-level"
+              label="Progression"
+              value={progressionLevel}
+              options={PROGRESSION_LEVELS.map(({ level, name, workouts }) => ({
+                value: level,
+                label: `${name} · every ${workouts} workouts of an exercise`,
+              }))}
+              onChange={onProgressionLevelChange}
+            />
           </div>
         </section>
       ) : null}
