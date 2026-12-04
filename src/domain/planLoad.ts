@@ -1,6 +1,5 @@
 import type { Exercise, ExercisePlan, Session, SetEntry } from '../types'
 import { presetForSet } from './prefill'
-import { progression } from './progression'
 import { loadText } from './setText'
 import { workingSets } from './setKind'
 
@@ -21,26 +20,20 @@ export function lastEntriesOf(sessions: Session[], exerciseId: string): SetEntry
 }
 
 /**
- * The load the next Session of `plan` opens on: the weight (or, on a Bodyweight Exercise, the
- * signed Load, `0` being plain bodyweight) that `progression` suggests after the last Session
- * when it filled the rep range, else the one the first Set's dial opens on (`presetForSet`:
- * last time's first working Set, else the Plan's or the Exercise's start). Null when a loaded
- * Exercise has no weight to go on.
+ * The load the next Session of `plan` opens on: the first Set's dial (`presetForSet`: last
+ * time's first working Set, else the Plan's or the Exercise's start), one weight step higher
+ * when `raised`. On a Bodyweight Exercise it is the signed Load, `0` being plain bodyweight.
+ * Null when a loaded Exercise has no weight to go on.
  */
-export function nextLoad(exercise: Exercise, plan: ExercisePlan, sessions: Session[]): number | null {
-  const last = lastEntriesOf(sessions, plan.exerciseId)
-  const suggestion = progression(exercise, plan, last).suggestion
-  if (suggestion?.kind === 'hold') {
-    const held = suggestion.nextWeightKg ?? suggestion.nextLoadKg
-    if (held !== undefined) return held
-  }
-  if (suggestion?.kind === 'add-weight' && suggestion.nextWeightKg !== undefined) {
-    return suggestion.nextWeightKg
-  }
-  if (suggestion?.kind === 'add-load' && suggestion.nextLoadKg !== undefined) {
-    return suggestion.nextLoadKg
-  }
-  const preset = presetForSet({ exercise, plan, setIndex: 1, lastEntries: last })
+export function nextLoad(
+  exercise: Exercise,
+  plan: ExercisePlan,
+  sessions: Session[],
+  raised = false,
+): number | null {
+  const lastEntries = lastEntriesOf(sessions, plan.exerciseId)
+  const stepUp = raised ? exercise.weightStep : 0
+  const preset = presetForSet({ exercise, plan, setIndex: 1, lastEntries, stepUp })
   return exercise.bodyweight ? (preset.loadKg ?? 0) : preset.weightKg
 }
 
@@ -48,8 +41,13 @@ export function nextLoad(exercise: Exercise, plan: ExercisePlan, sessions: Sessi
  * `nextLoad` as the Program tab's kg column reads it: `62.5`, `BW`, `BW+5`, `BW−27`, or `–` when
  * a loaded Exercise has no weight to go on.
  */
-export function nextLoadText(exercise: Exercise, plan: ExercisePlan, sessions: Session[]): string {
-  const value = nextLoad(exercise, plan, sessions)
+export function nextLoadText(
+  exercise: Exercise,
+  plan: ExercisePlan,
+  sessions: Session[],
+  raised = false,
+): string {
+  const value = nextLoad(exercise, plan, sessions, raised)
   if (exercise.bodyweight) return loadText({ weightKg: null, loadKg: value ?? 0 })
   return value === null ? '–' : String(value)
 }
