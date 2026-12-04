@@ -424,7 +424,7 @@ function finishedA(id: string, startedAt: number, minutes: number): Session {
   }
 }
 
-test('V6-15 Program read mode shows the Back squat row opening 47.5 → 62.5, and Train’s minutes', async () => {
+test('V6-15 B8 Program read mode shows the Back squat row opening on its last weights, never higher, and Train’s minutes', async () => {
   const day = 86_400_000
   await putSessions([
     finishedA('a1', NOW - 9 * day, 60),
@@ -436,7 +436,9 @@ test('V6-15 Program read mode shows the Back squat row opening 47.5 → 62.5, an
   const plans = await screen.findByRole('list', { name: 'Workout A' }, SETTLE)
   const row = within(plans).getByRole('button', { name: /^Back squat/ })
   // The Sessions arrive after the Programs: the row fills in once they do.
-  await waitFor(() => expect(row.querySelector('.program-plan-figure')?.textContent).toBe('4 × 8–10 · 47.5 → 62.5 kg · 3:00 rest'), SETTLE)
+  // B8: the plan's column is the next opening load, the last weight repeated with no answer pending.
+  await waitFor(() => expect(row.querySelector('.program-plan-figure')?.textContent).toMatch(/^4 × 8–10 · 47\.5\b.* kg · 3:00 rest$/), SETTLE)
+  expect(row.querySelector('.program-plan-figure')?.textContent).not.toMatch(/65|↑/)
   // The median of the last three logged durations, as Train's dock says it.
   expect(screen.getByRole('heading', { level: 2, name: 'Workout A · 23 sets · ~70 min' })).toBeVisible()
 })
@@ -472,4 +474,73 @@ test('N2 the Program editor shows the same Plan figures and minutes as the Progr
   expect(within(editorA).getByText(tabHeading.textContent!.replace('Workout A · ', ''))).toBeVisible()
   const editorSquat = within(editorA).getByRole('button', { name: /^Back squat, / })
   expect(editorSquat.querySelector('.program-editor-plan-line')?.textContent).toBe(tabFigure)
+})
+
+// --- B2, B5, B8: user-chosen progression on the Program tab ---
+
+function squatAt60(id: string, daysAgo: number, reps = 10): Session {
+  const startedAt = NOW - daysAgo * 86_400_000
+  return {
+    id,
+    programId: 'assaf-ab-2026',
+    workoutId: 'workout-a',
+    startedAt,
+    finishedAt: startedAt + 3_600_000,
+    entries: [1, 2, 3, 4].map((setIndex) => ({ exerciseId: 'back-squat', setIndex, weightKg: 60, reps, loggedAt: startedAt + setIndex })),
+  }
+}
+
+async function squatFigure(): Promise<HTMLElement> {
+  const plans = await screen.findByRole('list', { name: 'Workout A' }, SETTLE)
+  return within(plans).getByRole('button', { name: /^Back squat/ }).querySelector('.program-plan-figure') as HTMLElement
+}
+
+test('B8 with no answer pending the kg column repeats the last weight, even after filling the rep range', async () => {
+  await putSessions([squatAt60('a1', 6), squatAt60('a2', 3)])
+  renderFeature()
+
+  const figure = await squatFigure()
+  await waitFor(() => expect(figure.textContent).toMatch(/· 60 kg ·/), SETTLE)
+  expect(figure.textContent).not.toMatch(/62\.5/)
+})
+
+test('B5 after "more weight" the kg column shows the last weight plus one step, the range unchanged', async () => {
+  await putSessions([squatAt60('a1', 3, 8)])
+  const before = createServices({ now: () => NOW, storageAvailable: true })
+  await before.preferences.progression()
+  await before.preferences.answerProgression('back-squat', 'weight', 'a1')
+  renderFeature()
+
+  const figure = await squatFigure()
+  await waitFor(() => expect(figure.textContent).toMatch(/· 62\.5 kg ·/), SETTLE)
+  expect(figure.textContent).toMatch(/8–10/)
+})
+
+test('B7 after dismissing the kg column stays on the last weight', async () => {
+  await putSessions([squatAt60('a1', 3, 8)])
+  const before = createServices({ now: () => NOW, storageAvailable: true })
+  await before.preferences.answerProgression('back-squat', 'dismiss', 'a1')
+  renderFeature()
+
+  const figure = await squatFigure()
+  await waitFor(() => expect(figure.textContent).toMatch(/· 60 kg ·/), SETTLE)
+})
+
+test('B2 an override chosen in the editor is stored, and the editor shows it next time', async () => {
+  const user = userEvent.setup()
+  const { services } = renderFeature()
+  await screen.findByRole('heading', { name: 'A/B Split' }, SETTLE)
+  await user.click(screen.getByRole('button', { name: 'Edit A/B Split' }))
+  await screen.findByLabelText('Program name', undefined, SETTLE)
+  await user.click(screen.getAllByRole('button', { name: /^Back squat, / })[0])
+  await user.selectOptions(await screen.findByRole('combobox', { name: /progression/i }, SETTLE), 'Hard')
+  await user.click(screen.getByRole('button', { name: 'Back' }))
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+  await screen.findByRole('heading', { level: 1, name: 'A/B Split' }, SETTLE)
+
+  await waitFor(async () => expect((await services.preferences.progression()).overrides).toEqual({ 'back-squat': 'hard' }), SETTLE)
+  await user.click(screen.getByRole('button', { name: 'Edit A/B Split' }))
+  await screen.findByLabelText('Program name', undefined, SETTLE)
+  await user.click(screen.getAllByRole('button', { name: /^Back squat, / })[0])
+  expect(await screen.findByRole('combobox', { name: /progression/i }, SETTLE)).toHaveDisplayValue('Hard')
 })

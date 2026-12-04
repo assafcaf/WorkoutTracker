@@ -296,6 +296,18 @@ describe('DashboardScreen V2-05 today’s Workout as the live Session opens it',
   })
 })
 
+describe('DashboardScreen user-chosen progression', () => {
+  test('B9 after a Session that filled the rep range the dashboard shows no "add weight" hint', async () => {
+    await db.sessions.bulkPut([
+      session('fri', 'workout-a', at(9, 9), [0, 1, 2, 3].map((i) => squat(60, 10, at(9, 9), i))),
+    ])
+    await setActiveProgramId('assaf-ab-2026', NOW)
+    mount(services())
+    await screen.findByRole('list', { name: /lifts$/ }, SETTLE)
+    expect(document.body.textContent).not.toMatch(/Back squat\s*→\s*62\.5 kg/)
+  })
+})
+
 describe('DashboardScreen V6 flow', () => {
   const raw = (id: string, workoutId: string, startedAt: number, entries: SetEntry[], note?: string): Session => ({
     id,

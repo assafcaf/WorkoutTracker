@@ -1014,3 +1014,80 @@ test('DX-14 a partial Session lists the Plans it never logged, "0 of N sets", un
   expect(skipped).toHaveLength(1)
   expect(skipped[0].textContent).toBe(`${resolve(PLANS.pushup.exerciseId)?.name}0 of ${PLANS.pushup.sets} sets`)
 })
+
+// --- B3, B6, B7, B10: "more reps or more weight?" on the finish summary ---
+
+const BENCH_AND_SQUAT: Session = {
+  ...SESSION,
+  entries: [...sets('bench', 3, 100), ...sets('squat', 3, 200)],
+}
+
+function renderWithPrompts(prompts: { exerciseId: string; name: string }[]) {
+  const onProgressionAnswer = vi.fn()
+  const user = userEvent.setup()
+  render(
+    <SessionSummary
+      session={BENCH_AND_SQUAT}
+      resolve={resolve}
+      library={LIBRARY}
+      onClose={vi.fn()}
+      progressionPrompts={prompts}
+      onProgressionAnswer={onProgressionAnswer}
+    />,
+  )
+  return { onProgressionAnswer, user }
+}
+
+test('B3 a due exercise asks "<Exercise>: more reps or more weight?" with More reps, More weight and Dismiss', () => {
+  renderWithPrompts([{ exerciseId: 'bench', name: 'Bench press' }])
+
+  const dialog = summaryDialog()
+  expect(within(dialog).getByText('Bench press: more reps or more weight?')).toBeVisible()
+  expect(within(dialog).getByRole('button', { name: 'More reps' })).toBeVisible()
+  expect(within(dialog).getByRole('button', { name: 'More weight' })).toBeVisible()
+  expect(within(dialog).getByRole('button', { name: 'Dismiss' })).toBeVisible()
+})
+
+test('B3 with no exercise due, or on a past workout, the summary asks nothing', () => {
+  renderWithPrompts([])
+  expect(screen.queryByText(/more reps or more weight/)).toBeNull()
+  cleanup()
+
+  renderSummary()
+  expect(screen.queryByText(/more reps or more weight/)).toBeNull()
+})
+
+test('B10 Bench and Squat both due each get a prompt; answering Bench leaves Squat asking', async () => {
+  const { onProgressionAnswer, user } = renderWithPrompts([
+    { exerciseId: 'bench', name: 'Bench press' },
+    { exerciseId: 'squat', name: 'Squat' },
+  ])
+  expect(screen.getByText('Bench press: more reps or more weight?')).toBeVisible()
+  expect(screen.getByText('Squat: more reps or more weight?')).toBeVisible()
+
+  await user.click(screen.getAllByRole('button', { name: 'More weight' })[0])
+
+  expect(onProgressionAnswer).toHaveBeenCalledTimes(1)
+  expect(onProgressionAnswer).toHaveBeenCalledWith('bench', 'weight')
+  expect(screen.queryByText('Bench press: more reps or more weight?')).toBeNull()
+  expect(screen.getByText('Squat: more reps or more weight?')).toBeVisible()
+  expect(screen.getAllByRole('button', { name: 'More weight' })).toHaveLength(1)
+})
+
+test('B6 More reps answers "reps" for its exercise and the prompt leaves', async () => {
+  const { onProgressionAnswer, user } = renderWithPrompts([{ exerciseId: 'squat', name: 'Squat' }])
+
+  await user.click(screen.getByRole('button', { name: 'More reps' }))
+
+  expect(onProgressionAnswer).toHaveBeenCalledWith('squat', 'reps')
+  expect(screen.queryByText(/more reps or more weight/)).toBeNull()
+})
+
+test('B7 Dismiss answers "dismiss" and the prompt leaves', async () => {
+  const { onProgressionAnswer, user } = renderWithPrompts([{ exerciseId: 'bench', name: 'Bench press' }])
+
+  await user.click(screen.getByRole('button', { name: 'Dismiss' }))
+
+  expect(onProgressionAnswer).toHaveBeenCalledWith('bench', 'dismiss')
+  expect(screen.queryByText(/more reps or more weight/)).toBeNull()
+})

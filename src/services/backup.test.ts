@@ -798,3 +798,41 @@ test('E26-T9 O4 photos exported with includePhotos come back after a restore', a
   expect(stored.map((p) => p.id)).toEqual(['p-1'])
   expect(Array.from(new Uint8Array(stored[0].data))).toEqual([1, 2, 3, 255])
 })
+
+// --- User-chosen progression: the level, the overrides and the count state travel in the backup ---
+
+const PROGRESSION_ROWS = [
+  { key: 'progressionLevel', value: 'hard', updatedAt: BASE },
+  { key: 'progressionOverrides', value: { squat: 'light' }, updatedAt: BASE },
+  { key: 'progressionState', value: { baseline: BASE, since: { squat: BASE + 1 }, raises: { 'bench-press': 's1' } }, updatedAt: BASE },
+] as const
+
+test('B1 B2 the progression level, overrides and state survive export then import into an empty app', async () => {
+  await db.settings.bulkPut(PROGRESSION_ROWS.map((row) => ({ ...row })))
+  const file = await exportedFile()
+  expect(file.schemaVersion).toBe(1)
+  vi.restoreAllMocks()
+  await db.settings.clear()
+  installDownloadFallback()
+  const service = createBackupService(makeDeps())
+
+  await service.confirmImport(await service.read(JSON.stringify(file)))
+
+  for (const row of PROGRESSION_ROWS) expect((await readRow(row.key))?.value).toEqual(row.value)
+})
+
+test('B1 a backup made before progression levels imports with none of them stored', async () => {
+  await db.settings.bulkPut(PROGRESSION_ROWS.map((row) => ({ ...row })))
+  installDownloadFallback()
+  const old = {
+    schemaVersion: 1,
+    exportedAt: BASE,
+    sessions: [],
+    settings: { activeProgramId: 'assaf-ab-2026', lastExportedAt: null },
+  }
+  const service = createBackupService(makeDeps())
+
+  await service.confirmImport(await service.read(JSON.stringify(old)))
+
+  for (const row of PROGRESSION_ROWS) expect(await readRow(row.key)).toBeUndefined()
+})

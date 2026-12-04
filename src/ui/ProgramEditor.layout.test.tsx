@@ -335,3 +335,49 @@ test('V1-16 a stored Bodyweight override shows on the row, and turning it back o
 
   expect(onSave.mock.calls[0]).toHaveLength(1)
 })
+
+// --- B2: each Exercise's own Progression level ---
+
+test('B2 a Plan editor offers Progression: Use global, Light, Medium and Hard, on Use global by default', async () => {
+  const { user } = renderEditor({ exerciseSettings: { weightSteps: {}, bodyweight: {} } })
+
+  await openPlan(user, 'Back Squat')
+  const select = screen.getByRole('combobox', { name: /progression/i })
+
+  expect([...select.querySelectorAll('option')].map((option) => option.textContent)).toEqual([
+    'Use global',
+    'Light',
+    'Medium',
+    'Hard',
+  ])
+  expect(select).toHaveDisplayValue('Use global')
+})
+
+test('B2 the stored override shows, and a changed one is handed back on Save', async () => {
+  const { user, onSave } = renderEditor({
+    exerciseSettings: { weightSteps: {}, bodyweight: {}, progression: { squat: 'light' } },
+  })
+
+  await openPlan(user, 'Back Squat')
+  const select = screen.getByRole('combobox', { name: /progression/i })
+  expect(select).toHaveDisplayValue('Light')
+  await user.selectOptions(select, 'Hard')
+  await back(user)
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+
+  expect(onSave).toHaveBeenCalledTimes(1)
+  expect(onSave.mock.calls[0][1]?.progression).toEqual({ squat: 'hard' })
+})
+
+test('B2 switching an override back to Use global is handed back as global', async () => {
+  const { user, onSave } = renderEditor({
+    exerciseSettings: { weightSteps: {}, bodyweight: {}, progression: { bench: 'hard' } },
+  })
+
+  await openPlan(user, 'Flat Bench')
+  await user.selectOptions(screen.getByRole('combobox', { name: /progression/i }), 'Use global')
+  await back(user)
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+
+  expect(onSave.mock.calls[0][1]?.progression).toEqual({ bench: 'global' })
+})
