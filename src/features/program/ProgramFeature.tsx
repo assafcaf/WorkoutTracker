@@ -12,7 +12,7 @@ import { isDeloadWeek } from '../../domain/deload'
 import { lastEntriesOf, nextLoadText } from '../../domain/planLoad'
 import { applyBodyweight } from '../../domain/bodyweight'
 import { workoutMinutes } from '../../domain/stats/train'
-import { kgCellText, liftPlan } from '../dashboard/trainCard'
+import { raiseStepFor } from '../../domain/progressionPrompt'
 import { ProgramLinks, ProgramPage } from '../../ui/ProgramPage'
 import { ProgramsList } from '../../ui/program/ProgramsList'
 import { DeloadWeekPanel } from '../../ui/program/DeloadWeekPanel'
@@ -90,6 +90,10 @@ export function ProgramFeature(props: ProgramFeatureProps): JSX.Element {
       Promise.all([s.preferences.weightSteps(), s.preferences.bodyweightOverrides()])
         .then(([weightSteps, bodyweight]): ExerciseSettings => ({ weightSteps, bodyweight }))
         .catch((): ExerciseSettings => ({ weightSteps: {}, bodyweight: {} })),
+    ['preferences'],
+  )
+  const progressionData = useServiceData(
+    (s) => s.preferences.progression().catch((): null => null),
     ['preferences'],
   )
   const deloadData = useServiceData((s) => s.preferences.deloadWeek().catch((): null => null), ['preferences'])
@@ -170,6 +174,9 @@ export function ProgramFeature(props: ProgramFeatureProps): JSX.Element {
       ...Object.entries(settings.bodyweight).map(([id, value]) =>
         services.preferences.setBodyweight(id, value, resolveListExercise(id)?.bodyweight ?? false),
       ),
+      ...Object.entries(settings.progression ?? {}).map(([id, value]) =>
+        services.preferences.setProgressionOverride(id, value),
+      ),
     ])
   }
 
@@ -245,6 +252,11 @@ export function ProgramFeature(props: ProgramFeatureProps): JSX.Element {
 
   const active = offeredPrograms.find((program) => program.id === activeProgramId) ?? null
   const at = now()
+  const progression = progressionData.status === 'ready' ? progressionData.data : null
+  const editorSettings: ExerciseSettings | undefined =
+    exerciseSettingsData.status === 'ready'
+      ? { ...exerciseSettingsData.data, progression: progression?.overrides ?? {} }
+      : undefined
   const weekStartsOn: Weekday = weekStartData.status === 'ready' ? weekStartData.data : 1
   // V4-08: the Deload week; Train's Presets follow the same stored week.
   const deloadOn = deloadData.status === 'ready' && isDeloadWeek(deloadData.data, at, weekStartsOn)
@@ -259,7 +271,9 @@ export function ProgramFeature(props: ProgramFeatureProps): JSX.Element {
       listed,
       exerciseSettingsData.status === 'ready' ? exerciseSettingsData.data.bodyweight : {},
     )
-    return kgCellText(liftPlan(exercise, plan, finished, at, deloadOn))
+    // The last weight, one step up only while a "more weight" answer is pending.
+    const raised = progression !== null && raiseStepFor(exercise, finished, progression) > 0
+    return nextLoadText(exercise, plan, finished, raised)
   }
   function minutesIn(program: Program) {
     return (workout: Workout): number => workoutMinutes(program, workout, finished).minutes
@@ -280,7 +294,7 @@ export function ProgramFeature(props: ProgramFeatureProps): JSX.Element {
         onSave={handleSaveProgram}
         onCancel={closeEditor}
         saveError={saveError}
-        exerciseSettings={exerciseSettingsData.status === 'ready' ? exerciseSettingsData.data : undefined}
+        exerciseSettings={editorSettings}
         // V5-10: a lifted Plan shows the load it is on now, as the Program tab's kg column does.
         nowLoad={(exerciseId, plan) => {
           const exercise = resolveListExercise(exerciseId)

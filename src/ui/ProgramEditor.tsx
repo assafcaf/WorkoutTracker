@@ -7,6 +7,7 @@ import type { ProgramFault } from '../domain/programs'
 import { swapAlternatives } from '../domain/alternatives'
 import { exerciseFamily, familyImpact, type FamilyImpact } from '../domain/programVolume'
 import { bodyweightOf } from '../domain/bodyweight'
+import { PROGRESSION_LEVELS, type ProgressionOverride } from '../domain/progressionPrompt'
 import { WEIGHT_STEPS } from '../domain/dial'
 import { loadText } from '../domain/setText'
 import { ExercisePicker } from './ExercisePicker'
@@ -25,6 +26,8 @@ import './ProgramEditor.css'
 export type ExerciseSettings = {
   weightSteps: Record<string, number>
   bodyweight: Record<string, boolean>
+  /** Each Exercise's own Progression level; absent or `global` follows the global level. */
+  progression?: Record<string, ProgressionOverride>
 }
 
 export type ProgramEditorProps = {
@@ -312,7 +315,7 @@ export function ProgramEditor({
   const [start] = useState(() => ({ name, sessions: sessionsText ?? String(initialVisible), workouts }))
   const [askDiscard, setAskDiscard] = useState(false)
   // V1-16: the Exercise settings changed in this edit, kept apart until Save like every field.
-  const [settingEdits, setSettingEdits] = useState<ExerciseSettings>({ weightSteps: {}, bodyweight: {} })
+  const [settingEdits, setSettingEdits] = useState<ExerciseSettings>({ weightSteps: {}, bodyweight: {}, progression: {} })
   const libraryById = useMemo(() => new Map(library.map((entry) => [entry.id, entry] as const)), [library])
 
   // The Program tab that opened this editor may be scrolled well past the top; land on the
@@ -443,9 +446,29 @@ export function ProgramEditor({
       return { ...edits, weightSteps }
     })
 
+  const storedProgression = (exercise: Exercise): ProgressionOverride =>
+    exerciseSettings?.progression?.[exercise.id] ?? 'global'
+  const progressionFor = (exercise: Exercise): ProgressionOverride =>
+    settingEdits.progression?.[exercise.id] ?? storedProgression(exercise)
+
+  /** Records a changed Progression level for `exercise`, or drops the edit when it is back as stored. */
+  const editProgression = (exercise: Exercise, value: ProgressionOverride) =>
+    setSettingEdits((edits) => {
+      const progression = { ...edits.progression }
+      if (value === storedProgression(exercise)) delete progression[exercise.id]
+      else progression[exercise.id] = value
+      return { ...edits, progression }
+    })
+
   const settingChanges =
-    Object.keys(settingEdits.weightSteps).length + Object.keys(settingEdits.bodyweight).length
-  const save = () => (settingChanges > 0 ? onSave(draftProgram, settingEdits) : onSave(draftProgram))
+    Object.keys(settingEdits.weightSteps).length +
+    Object.keys(settingEdits.bodyweight).length +
+    Object.keys(settingEdits.progression ?? {}).length
+  const save = () => {
+    if (settingChanges === 0) return onSave(draftProgram)
+    const { progression, ...rest } = settingEdits
+    onSave(draftProgram, Object.keys(progression ?? {}).length > 0 ? settingEdits : rest)
+  }
 
   const changes = countChanges(start, { name, sessions: sessionsShown, workouts }) + settingChanges
   const cancel = () => {
@@ -642,6 +665,23 @@ export function ProgramEditor({
                 {WEIGHT_STEPS.map((option) => (
                   <option key={option} value={option}>
                     {`${option} kg`}
+                  </option>
+                ))}
+              </Select>
+            </label>
+          )}
+          {exerciseSettings === undefined || exercise === undefined ? null : (
+            <label className="plan-editor-row">
+              <span className="plan-editor-label">Progression</span>
+              <Select
+                aria-label={`${exerciseName} progression`}
+                value={progressionFor(exercise)}
+                onChange={(event) => editProgression(exercise, event.target.value as ProgressionOverride)}
+              >
+                <option value="global">Use global</option>
+                {PROGRESSION_LEVELS.map((level) => (
+                  <option key={level} value={level}>
+                    {level[0].toUpperCase() + level.slice(1)}
                   </option>
                 ))}
               </Select>
