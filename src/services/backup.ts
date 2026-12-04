@@ -30,6 +30,9 @@ import {
   KEEP_SCREEN_ON_KEY,
   WEEK_START_KEY,
   DELOAD_WEEK_KEY,
+  PROGRESSION_LEVEL_KEY,
+  PROGRESSION_OVERRIDES_KEY,
+  PROGRESSION_STATE_KEY,
   getBodyweightOverrides,
   deleteKeys,
   getGymEquipment,
@@ -44,6 +47,7 @@ import {
 import { inTransaction } from '../storage/transaction'
 import type { SettingRow } from '../storage/db'
 import type { BodyLog, CustomExercise, PlateInventory } from '../types'
+import type { ProgressionLevel, ProgressionState } from '../storage/settingsStore'
 import type { SyncResult } from '../sync/syncClient'
 import { CHANGE_TOPICS } from './changes'
 import { callStorage, ServiceError } from './errors'
@@ -82,6 +86,9 @@ async function buildBackupFile(now: number, includePhotos = false): Promise<Back
     customExercisesRow,
     bodyLogRow,
     workoutRemindersRow,
+    progressionLevelRow,
+    progressionOverridesRow,
+    progressionStateRow,
   ] = await Promise.all([
     listSessions(),
     readRow(ACTIVE_PROGRAM_ID_KEY),
@@ -100,6 +107,9 @@ async function buildBackupFile(now: number, includePhotos = false): Promise<Back
     readRow(CUSTOM_EXERCISES_KEY),
     readRow(BODY_LOG_KEY),
     readRow(WORKOUT_REMINDERS_KEY),
+    readRow(PROGRESSION_LEVEL_KEY),
+    readRow(PROGRESSION_OVERRIDES_KEY),
+    readRow(PROGRESSION_STATE_KEY),
   ])
   const activeProgramId = typeof activeProgramRow?.value === 'string' ? activeProgramRow.value : ''
 
@@ -126,6 +136,11 @@ async function buildBackupFile(now: number, includePhotos = false): Promise<Back
       ...(workoutRemindersRow
         ? { workoutReminders: workoutRemindersRow.value as Record<string, unknown> | null }
         : {}),
+      ...(progressionLevelRow ? { progressionLevel: progressionLevelRow.value as ProgressionLevel } : {}),
+      ...(progressionOverridesRow
+        ? { progressionOverrides: progressionOverridesRow.value as Record<string, ProgressionLevel> }
+        : {}),
+      ...(progressionStateRow ? { progressionState: progressionStateRow.value as ProgressionState } : {}),
       ...(plateInventoryRow ? { plateInventory: plateInventoryRow.value as PlateInventory } : {}),
     },
   }
@@ -275,6 +290,15 @@ export function createBackupService(
 
             if (file.settings.bodyLog === undefined) toDelete.push(BODY_LOG_KEY)
             else toPut.push({ key: BODY_LOG_KEY, value: file.settings.bodyLog, updatedAt: now })
+
+            if (file.settings.progressionLevel === undefined) toDelete.push(PROGRESSION_LEVEL_KEY)
+            else toPut.push({ key: PROGRESSION_LEVEL_KEY, value: file.settings.progressionLevel, updatedAt: now })
+
+            if (file.settings.progressionOverrides === undefined) toDelete.push(PROGRESSION_OVERRIDES_KEY)
+            else toPut.push({ key: PROGRESSION_OVERRIDES_KEY, value: file.settings.progressionOverrides, updatedAt: now })
+
+            if (file.settings.progressionState === undefined) toDelete.push(PROGRESSION_STATE_KEY)
+            else toPut.push({ key: PROGRESSION_STATE_KEY, value: file.settings.progressionState, updatedAt: now })
 
             if (toPut.length > 0) await putRows(toPut)
             if (toDelete.length > 0) await deleteKeys(toDelete)

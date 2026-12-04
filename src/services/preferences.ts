@@ -30,6 +30,14 @@ import {
   setWeekStart,
   setVolumeBaseline as storeVolumeBaseline,
   setWeightStep as storeWeightStep,
+  getProgressionLevel,
+  getProgressionOverrides,
+  getProgressionState,
+  setProgressionLevel as storeProgressionLevel,
+  setProgressionOverrides as storeProgressionOverrides,
+  setProgressionState as storeProgressionState,
+  type ProgressionLevel,
+  type ProgressionState,
 } from '../storage/settingsStore'
 
 /**
@@ -82,6 +90,23 @@ export type PreferenceService = {
   heightCm(): Promise<number | null>
   /** Stores the height; rejects with a ServiceError outside 100..250 (E26-T5). */
   setHeightCm(cm: number | null): Promise<void>
+  /**
+   * The global progression level, the per-Exercise overrides and the progression state. The
+   * first read stamps the state's baseline with now, without notifying.
+   */
+  progression(): Promise<{
+    level: ProgressionLevel
+    overrides: Record<string, ProgressionLevel>
+    state: ProgressionState
+  }>
+  setProgressionLevel(level: ProgressionLevel): Promise<void>
+  /** Stores `level` for `exerciseId`, or removes the override when `level` is 'global'. */
+  setProgressionOverride(exerciseId: string, level: ProgressionLevel | 'global'): Promise<void>
+  /**
+   * Records the trainee's answer for `exerciseId`: stamps `since` with now, and keeps a raise
+   * following `sessionId` only for 'weight'.
+   */
+  answerProgression(exerciseId: string, answer: 'weight' | 'reps' | 'dismiss', sessionId: string): Promise<void>
 }
 
 /**
@@ -153,6 +178,36 @@ export function createPreferenceService(deps: ServiceDeps): PreferenceService {
       }
       await write(() => storeHeightCm(cm, deps.now()))
     },
+    progression: () =>
+      callStorage(
+        deps,
+        async () => {
+          let state = await getProgressionState()
+          if (state === null) {
+            state = { baseline: deps.now(), since: {}, raises: {} }
+            await storeProgressionState(state, deps.now())
+          }
+          return { level: await getProgressionLevel(), overrides: await getProgressionOverrides(), state }
+        },
+        'progression read failed',
+      ),
+    setProgressionLevel: (level) => write(() => storeProgressionLevel(level, deps.now())),
+    setProgressionOverride: (exerciseId, level) =>
+      write(async () => {
+        const overrides = await getProgressionOverrides()
+        if (level === 'global') delete overrides[exerciseId]
+        else overrides[exerciseId] = level
+        await storeProgressionOverrides(overrides, deps.now())
+      }),
+    answerProgression: (exerciseId, answer, sessionId) =>
+      write(async () => {
+        const now = deps.now()
+        const state = (await getProgressionState()) ?? { baseline: now, since: {}, raises: {} }
+        const raises = { ...state.raises }
+        if (answer === 'weight') raises[exerciseId] = sessionId
+        else delete raises[exerciseId]
+        await storeProgressionState({ ...state, since: { ...state.since, [exerciseId]: now }, raises }, now)
+      }),
     removeBodyEntry: (day) =>
       write(async () => setBodyLog(dropBodyEntry(await getBodyLog(), day), deps.now())),
   }

@@ -1,5 +1,6 @@
 import { db } from './db'
 import { captureInfoOf, type Photo, type PhotoAlign, type PhotoAngle, type PhotoCaptureInfo } from './photoStore'
+import type { ProgressionLevel, ProgressionState } from './settingsStore'
 import type { BodyLog, CustomExercise, PlateInventory, Session, UserProgram, VolumeBaseline } from '../types'
 
 /** Bumped whenever the shape below changes in a way `readBackup` cannot translate on its own. */
@@ -49,6 +50,12 @@ export type BackupFile = {
     bodyLog?: BodyLog
     /** The workout reminders, or null when turned off (E24). Absent when never set. */
     workoutReminders?: Record<string, unknown> | null
+    /** The global progression level. Absent when never set. */
+    progressionLevel?: ProgressionLevel
+    /** Per-Exercise progression levels. Absent when never set. */
+    progressionOverrides?: Record<string, ProgressionLevel>
+    /** The progression state. Absent when never set. */
+    progressionState?: ProgressionState
   }
 }
 
