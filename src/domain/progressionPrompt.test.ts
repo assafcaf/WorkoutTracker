@@ -167,6 +167,12 @@ describe('B5 a "more weight" answer raises the next workout by one step', () => 
     const s = settings({}, { raises: { 'bench-press': 'b4' } })
     expect(raiseStepFor(bench, benchWorkouts(5), s)).toBe(0)
   })
+
+  test('B5 B14 a deload Session after "more weight" does not spend the raise', () => {
+    const s = settings({}, { raises: { 'bench-press': 'b4' } })
+    const withDeload = [...benchWorkouts(4), workout('d5', 5, ['bench-press'], { deload: true })]
+    expect(raiseStepFor(bench, withDeload, s)).toBe(2.5)
+  })
 })
 
 describe('B6 "more reps" raises the rep range', () => {
