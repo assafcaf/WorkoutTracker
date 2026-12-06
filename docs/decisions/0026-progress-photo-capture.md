@@ -39,7 +39,7 @@ off for the session; two failed sessions in seven days default to the file input
 permission hides the level only. An uncached model turns L3 off and L1 manual.
 
 Compare is a wipe slider (default) or side by side over two photos of the same view, each drawn
-through its stored transform. Photos stay on the phone (E26 scope); the model and wasm are
+through its stored transform. Photos stay on the phone (E26 scope; decision 0027 later syncs them to the account); the model and wasm are
 self-hosted under `public/mediapipe/` and runtime-cached, not precached, after the first online
 use of the feature.
 

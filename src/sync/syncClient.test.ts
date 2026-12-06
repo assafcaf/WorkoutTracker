@@ -261,6 +261,7 @@ test('O9 syncNow asks /api/me first, then posts to /api/sync, both relative, sam
   expect(server.requests.map((r) => [r.url, r.method])).toEqual([
     ['/api/me', 'GET'],
     ['/api/sync', 'POST'],
+    ['/api/photos', 'GET'],
   ])
   for (const request of server.requests) {
     expect(request.init?.credentials).toBe('same-origin')

@@ -22,6 +22,7 @@ import type {
   SyncedSettingKey,
   SyncRequest,
 } from "./protocol";
+import { syncPhotos } from "./photoSync";
 
 export type SyncResult =
   | { status: "ok"; at: number; pushed: number; pulled: number }
@@ -329,6 +330,15 @@ async function runSync(deps: SyncDeps): Promise<SyncResult> {
     answer.cursor,
     at,
   );
+  // Progress photos ride along (decision 0027); a failure here leaves them owed for next time
+  // and never fails the sync of sessions and settings.
+  let photos = { uploaded: 0, downloaded: 0, removed: 0 };
+  try {
+    photos = await syncPhotos((path, payload) => request(deps, path, payload), deps.now);
+  } catch {
+    // Retried on the next sync.
+  }
+  if (photos.downloaded + photos.removed > 0) topics.add("preferences");
   if (topics.size > 0) deps.onPulled?.(topics);
   return {
     status: "ok",

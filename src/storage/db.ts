@@ -43,7 +43,7 @@ export class WorkoutDb extends Dexie {
             session.updatedAt = session.finishedAt ?? session.startedAt
           }),
       )
-    // Version 3 (E26-T1): progress photos, kept on the phone only.
+    // Version 3 (E26-T1): progress photos. Synced to the account since decision 0027, outside this schema.
     this.version(3).stores({
       sessions: 'id, startedAt, finishedAt, updatedAt',
       settings: 'key',

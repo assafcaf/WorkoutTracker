@@ -74,7 +74,7 @@ test('O13 useSync runs a sync on mount without being asked, posting local sessio
   await waitFor(() => {
     expect(server.sessionsOf('a@x').map((s) => s.id)).toEqual(['s1'])
   }, SETTLE)
-  expect(server.requests.map((r) => r.url)).toEqual(['/api/me', '/api/sync'])
+  expect(server.requests.map((r) => r.url)).toEqual(['/api/me', '/api/sync', '/api/photos'])
 })
 
 test('O13 after the mount sync the view shows status ok, the signed-in account and the sync time', async () => {
@@ -150,13 +150,13 @@ test('O13 an offline mount sync shows offline, and the online event then syncs t
 
 test('O13 after unmount an online event runs no sync', async () => {
   const { unmount } = mount()
-  await serverSettled(server, 2)
+  await serverSettled(server, 3)
   unmount()
 
   window.dispatchEvent(new Event('online'))
   await new Promise((resolve) => setTimeout(resolve, 50))
 
-  expect(server.requests).toHaveLength(2)
+  expect(server.requests).toHaveLength(3)
 })
 
 // --- O13: each SyncResult maps onto the view ----------------------------------------------
