@@ -60,3 +60,4 @@ rewrite history.
 - [0021](0021-bodyweight-counts-in-volume.md): Bodyweight Sets count (bodyweight + Load) x reps in kg volume at the latest weigh-in, reps only before one (amends 0017)
 - [0022](0022-imports-append-and-sets-export-as-csv.md): imports of Strong/Hevy history append (duplicates skipped, nothing written before Import) and the sets export as a BOM-prefixed CSV that does not stamp `lastExportedAt`
 - [0023](0023-web-push-rest-alarms-and-reminders.md): Web Push from the Worker (RFC 8291/8292, VAPID key a secret): a Durable Object alarm per user sends "Rest over", a minute cron sends at most one reminder a day; subscriptions in D1 (extends 0007, 0019)
+- [0027](0027-progress-photos-sync-to-the-account.md): progress photos sync to the account through a D1 `photos` table and four `/api/photos` routes, with tombstones for deletes (supersedes 0026's phone-only storage)

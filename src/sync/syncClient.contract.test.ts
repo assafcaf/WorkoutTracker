@@ -81,6 +81,7 @@ describe('O12: every request carries the contract version', () => {
     expect(w.seen.map((s) => [s.path, s.version])).toEqual([
       ['/api/me', '2'],
       ['/api/sync', '2'],
+      ['/api/photos', '2'],
     ])
   })
 
@@ -97,7 +98,7 @@ describe('O12: every request carries the contract version', () => {
   test('O12 SyncDeps.contractVersion overrides the version sent', async () => {
     const w = worker({ '/api/me': okMe, '/api/sync': okSync })
     await createSyncClient({ fetch: w.fetch, now: () => T0, contractVersion: 5 }).syncNow()
-    expect(w.seen.map((s) => s.version)).toEqual(['5', '5'])
+    expect(w.seen.map((s) => s.version)).toEqual(['5', '5', '5'])
   })
 })
 

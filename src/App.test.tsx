@@ -2422,7 +2422,8 @@ describe('E7-T8', () => {
   test('O13 pressing Sync now in Settings runs a sync', async () => {
     const user = userEvent.setup()
     await renderApp()
-    await serverSettled(2)
+    // A sync is /api/me, /api/sync and /api/photos (decision 0027).
+    await serverSettled(3)
     await openSettings(user)
 
     await user.click(await screen.findByRole('button', { name: 'Sync now' }, SETTLE))
@@ -2430,7 +2431,7 @@ describe('E7-T8', () => {
     await waitFor(() => {
       expect(server.requestsTo('/api/sync')).toHaveLength(2)
     }, SETTLE)
-    await serverSettled(4)
+    await serverSettled(6)
   })
 
   test('O13 an offline start sync shows the offline notice in Settings', async () => {

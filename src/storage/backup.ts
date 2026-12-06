@@ -1,4 +1,5 @@
 import { db } from './db'
+import { markPhotoDeletes, markPhotoUploads } from './photoSyncState'
 import { captureInfoOf, type Photo, type PhotoAlign, type PhotoAngle, type PhotoCaptureInfo } from './photoStore'
 import type { ProgressionLevel, ProgressionState } from './settingsStore'
 import type { BodyLog, CustomExercise, PlateInventory, Session, UserProgram, VolumeBaseline } from '../types'
@@ -123,11 +124,18 @@ export async function readBackupPhotos(): Promise<BackupPhoto[]> {
   return (await db.photos.toArray()).map(encodeBackupPhoto)
 }
 
-/** Replaces every stored photo with `photos`, in one transaction. */
+/**
+ * Replaces every stored photo with `photos`, in one transaction, and records what the account
+ * now owes: the incoming photos to upload, the ones that are gone to delete.
+ */
 export async function replaceStoredPhotos(photos: BackupPhoto[]): Promise<void> {
-  await db.transaction('rw', db.photos, async () => {
+  await db.transaction('rw', db.photos, db.settings, async () => {
+    const incoming = new Set(photos.map((photo) => photo.id))
+    const gone = (await db.photos.toCollection().primaryKeys()).filter((id) => !incoming.has(id))
     await db.photos.clear()
     await db.photos.bulkPut(photos.map(decodeBackupPhoto))
+    await markPhotoDeletes(gone)
+    await markPhotoUploads([...incoming])
   })
 }
 

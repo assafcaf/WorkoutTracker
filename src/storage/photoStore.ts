@@ -1,6 +1,7 @@
 import { db } from './db'
 import { encodePhoto, type ImageIo } from './photoImage'
 import { requestPersistence } from './persist'
+import { markPhotoDeletes, markPhotoUploads } from './photoSyncState'
 
 export type PhotoAngle = 'front' | 'side' | 'back'
 export type PhotoAlign = { scale: number; rotate: number; dx: number; dy: number }
@@ -119,7 +120,10 @@ export async function add(input: NewPhoto, io?: ImageIo): Promise<Photo> {
     createdAt: Date.now(),
     ...captureInfoOf(input),
   }
-  await db.photos.put(photo)
+  await db.transaction('rw', db.photos, db.settings, async () => {
+    await db.photos.put(photo)
+    await markPhotoUploads([photo.id])
+  })
   await requestPersistence()
   return photo
 }
@@ -130,10 +134,16 @@ export async function list(): Promise<Photo[]> {
 }
 
 export async function remove(id: string): Promise<void> {
-  await db.photos.delete(id)
+  await db.transaction('rw', db.photos, db.settings, async () => {
+    await db.photos.delete(id)
+    await markPhotoDeletes([id])
+  })
 }
 
 /** Puts a removed photo back exactly as it was (the Undo of a delete). */
 export async function restore(photo: Photo): Promise<void> {
-  await db.photos.put(photo)
+  await db.transaction('rw', db.photos, db.settings, async () => {
+    await db.photos.put(photo)
+    await markPhotoUploads([photo.id])
+  })
 }
